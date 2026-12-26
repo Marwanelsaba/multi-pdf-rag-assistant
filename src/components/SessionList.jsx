@@ -1,25 +1,15 @@
 import { useState } from 'react';
 import {
-  Alert,
   Box,
-  Button,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
   IconButton,
   List,
-  ListItemButton,
-  ListItemText,
   Tooltip,
   Typography,
 } from '@mui/material';
 import ChatIcon from '@mui/icons-material/Chat';
 import DeleteIcon from '@mui/icons-material/Delete';
-import { NavLink } from 'react-router-dom';
-import { tokens } from '../theme/theme';
+import ConfirmDeleteDialog from './ConfirmDeleteDialog';
+import NavItem from './NavItem';
 
 function getSessionTitle(session) {
   return (
@@ -34,59 +24,39 @@ export default function SessionList({
   onNavigate,
   onDeleteSession,
 }) {
-  const [sessionToDelete, setSessionToDelete] = useState(null);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState('');
+  // The dialog keeps its session while it fades out, so the text does not vanish early.
+  const [selectedSession, setSelectedSession] = useState(null);
+  const [confirming, setConfirming] = useState(false);
 
-  const handleDeleteClick = (event, session) => {
-    event.preventDefault();
-    event.stopPropagation();
-
-    setDeleteError('');
-    setSessionToDelete(session);
-  };
-
-  const handleCloseDialog = () => {
-    if (deleting) {
-      return;
-    }
-
-    setSessionToDelete(null);
-    setDeleteError('');
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!sessionToDelete || deleting) {
-      return;
-    }
-
-    setDeleting(true);
-    setDeleteError('');
-
-    try {
-      await onDeleteSession?.(sessionToDelete.id);
-      setSessionToDelete(null);
-    } catch (requestError) {
-      setDeleteError(
-        requestError.message ||
-          'Unable to delete this session. Please try again.'
-      );
-    } finally {
-      setDeleting(false);
-    }
-  };
+  const dialog = (
+    <ConfirmDeleteDialog
+      open={confirming}
+      title="Delete session?"
+      onClose={() => setConfirming(false)}
+      onDelete={() => onDeleteSession?.(selectedSession.id)}
+    >
+      This will permanently delete{' '}
+      <Box component="bdi" sx={{ color: 'text.primary', fontWeight: 600 }}>
+        {selectedSession && getSessionTitle(selectedSession)}
+      </Box>
+      , including its chat messages, documents, and indexed vector data.
+    </ConfirmDeleteDialog>
+  );
 
   if (!sessions.length) {
     return (
-      <Typography
-        variant="body2"
-        color="text.secondary"
-        sx={{
-          px: 1,
-        }}
-      >
-        No conversations yet.
-      </Typography>
+      <>
+        <Typography
+          variant="body2"
+          color="textSecondary"
+          sx={{
+            px: 1,
+          }}
+        >
+          No conversations yet.
+        </Typography>
+        {dialog}
+      </>
     );
   }
 
@@ -102,6 +72,7 @@ export default function SessionList({
       >
         {sessions.map((session) => (
           <Box
+            component="li"
             key={session.id}
             sx={{
               position: 'relative',
@@ -117,67 +88,22 @@ export default function SessionList({
               },
             }}
           >
-            <ListItemButton
-              component={NavLink}
+            <NavItem
               to={`/chat/${session.id}`}
+              icon={<ChatIcon />}
+              label={getSessionTitle(session)}
               onClick={onNavigate}
-              sx={{
-                minHeight: 42,
-                px: 1.25,
-                pr: 5,
-                py: 0.9,
-                gap: 1.25,
-                borderRadius: 2,
-                color: tokens.textSecondary,
-                border: '1px solid transparent',
-                transition:
-                  'background-color 0.2s, border-color 0.2s, color 0.2s',
-
-                '& .MuiListItemText-primary': {
-                  color: 'inherit',
-                  fontWeight: 500,
-                },
-
-                '&:hover': {
-                  color: tokens.textPrimary,
-                  backgroundColor: tokens.surfaceHover,
-                },
-
-                '&.active': {
-                  color: tokens.textPrimary,
-                  backgroundColor: tokens.accentSoft,
-                  borderColor: tokens.accentBorder,
-                },
-
-                '&.active svg': {
-                  color: tokens.accent,
-                },
-              }}
-            >
-              <ChatIcon
-                sx={{
-                  flexShrink: 0,
-                  fontSize: 16,
-                }}
-              />
-
-              <ListItemText
-                primary={getSessionTitle(session)}
-                primaryTypographyProps={{
-                  noWrap: true,
-                  fontSize: 14,
-                  lineHeight: 1.35,
-                }}
-              />
-            </ListItemButton>
+              sx={{ pr: 5 }}
+            />
 
             <Tooltip title="Delete session">
               <IconButton
                 className="session-delete-button"
                 size="small"
-                onClick={(event) =>
-                  handleDeleteClick(event, session)
-                }
+                onClick={() => {
+                  setSelectedSession(session);
+                  setConfirming(true);
+                }}
                 aria-label={`Delete ${getSessionTitle(session)}`}
                 sx={{
                   position: 'absolute',
@@ -210,84 +136,7 @@ export default function SessionList({
           </Box>
         ))}
       </List>
-
-      <Dialog
-        open={Boolean(sessionToDelete)}
-        onClose={handleCloseDialog}
-        maxWidth="xs"
-        fullWidth
-        slotProps={{
-          paper: { sx: { backgroundColor: tokens.surfaceRaised, backgroundImage: 'none' } },
-        }}
-      >
-        <DialogTitle>
-          Delete session?
-        </DialogTitle>
-
-        <DialogContent>
-          <DialogContentText color="text.secondary">
-            This will permanently delete{' '}
-            <Box
-              component="span"
-              sx={{
-                color: 'text.primary',
-                fontWeight: 600,
-              }}
-            >
-              {sessionToDelete
-                ? getSessionTitle(sessionToDelete)
-                : ''}
-            </Box>
-            , including its chat messages, documents, and indexed
-            vector data.
-          </DialogContentText>
-
-          {deleteError && (
-            <Alert
-              severity="error"
-              sx={{
-                mt: 2,
-              }}
-            >
-              {deleteError}
-            </Alert>
-          )}
-        </DialogContent>
-
-        <DialogActions
-          sx={{
-            px: 3,
-            pb: 2.5,
-          }}
-        >
-          <Button
-            onClick={handleCloseDialog}
-            disabled={deleting}
-            color="inherit"
-          >
-            Cancel
-          </Button>
-
-          <Button
-            onClick={handleConfirmDelete}
-            disabled={deleting}
-            color="error"
-            variant="contained"
-            startIcon={
-              deleting ? (
-                <CircularProgress
-                  size={16}
-                  color="inherit"
-                />
-              ) : (
-                <DeleteIcon />
-              )
-            }
-          >
-            {deleting ? 'Deleting...' : 'Delete'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {dialog}
     </>
   );
 }

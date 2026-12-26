@@ -43,11 +43,13 @@ For frontend development, start the API with `python -m uvicorn backend.main:app
 
 ## Use the workspace
 
-1. Select **New chat**. The workspace can name a new chat from its first question.
-2. Select or drop one or more text-based PDFs into the upload area. Files can be up to 50 MiB each. Run OCR before importing image-only scans.
+1. Drop PDFs on the dashboard to start a chat about them, or select **New chat** and add them there. The workspace can name a new chat from its first question.
+2. Use text-based PDFs of up to 50 MiB each. Run OCR before importing image-only scans.
 3. Ask a question. A progress indicator stays visible until the formatted answer is ready. Equations, Markdown tables, and code render inline in the conversation. Ask a follow-up to use the recent conversation as context. If the retrieved text cannot support an answer, the assistant returns “I could not find the answer in the provided documents.”
 4. Select a citation to inspect its page, zoom, browse nearby pages, or open the original PDF in another tab.
-5. Manage chat sessions in the sidebar and remove individual documents from the dashboard.
+5. Return to the dashboard to see how many questions your PDFs answered, which documents are cited most, and which questions found no answer. **Ask again** opens the chat with the question filled in. You can also search, open, and remove documents there.
+
+Manage chat sessions in the sidebar. Its footer shows whether Ollama is running and the configured model is installed.
 
 ## Configuration
 
@@ -65,11 +67,13 @@ Set these environment variables before starting the API. For Compose, put the va
 | `RAG_SECURE_COOKIE` | `0` | Set to `1` when the app is served over HTTPS |
 | `RAG_PORT` | `8000` | Compose host port |
 
-Changing the embedding model requires reindexing documents into a fresh data directory. Older and newer documents can coexist on the default embedding model. PDF extraction keeps each chunk on one physical page and prefers paragraph and sentence boundaries. Retrieval uses maximal marginal relevance within the active session, with optional CrossEncoder reranking. The model supplies passage markers and the API verifies that those markers identify passages it received. Check cited pages when using an answer for important work.
+Changing the embedding model requires reindexing documents into a fresh data directory. Older and newer documents can coexist on the default embedding model. PDF extraction reads two-column pages one column at a time, keeps each chunk on one physical page, and prefers paragraph and sentence boundaries. Chunks that exceed the input limit of the embedding model are split again, so all of their text can be found. Retrieval uses maximal marginal relevance within the active session, with optional CrossEncoder reranking. The model supplies passage markers and the API verifies that those markers identify passages it received. If an answer has no markers, the API asks the model once which passages support it and withholds the answer when none do. Check cited pages when using an answer for important work.
 
 ## Upgrade an existing workspace
 
 With the previous app stopped, back up and copy its entire `data/` folder into the extracted directory, or point `RAG_DATA_DIR` to that folder. SQLite adds the account ownership column at startup. If a previous version overwrote a PDF with a different file of the same name, re-upload the original into its session to restore the preview. The app checks the legacy file's hash before serving it.
+
+Documents indexed by an earlier version keep their old index. To benefit from the current text extraction, delete a document and upload it again.
 
 For account mode, enable `RAG_AUTH_ENABLED=1` and create your account in the app. Then assign the pre-existing local sessions to that account.
 
@@ -86,6 +90,8 @@ The UI uses the `/api` prefix. Direct API clients can also use these paths witho
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/health` | Check that the API is running |
+| GET | `/status` | Check that Ollama is running and the configured model is installed |
+| GET | `/dashboard` | Return totals, recent chats, unanswered questions, documents, and 90 days of activity |
 | GET | `/auth/status` | Check account mode and current sign-in |
 | POST | `/auth/register`, `/auth/login`, `/auth/logout` | Manage a browser session |
 | GET / POST | `/sessions` | List sessions or create one with optional `?name=New+Chat` |
@@ -110,7 +116,7 @@ npm run build
 python -m scripts.evaluate_retrieval --k 3
 ```
 
-The automated API suite uses real PDFs, SQLite, and Chroma with deterministic embeddings and scripted generation. It exercises upload, isolation, streaming, ownership, citation persistence, error handling, and migration. The retrieval benchmark uses the configured embedding model on seven page-labeled questions. It prints hit rate, mean reciprocal rank, and mean latency for similarity and MMR. Use `--output results.json` to retain the detailed results.
+The automated API suite uses real PDFs, SQLite, and Chroma with deterministic embeddings and scripted generation. It exercises text extraction, upload, isolation, streaming, ownership, citations, dashboard figures, error handling, and migration. The retrieval benchmark uses the configured embedding model on seven page-labeled questions. It prints hit rate, mean reciprocal rank, and mean latency for similarity and MMR. Use `--output results.json` to retain the detailed results.
 
 To verify generation with your own Ollama instance, upload a two-page PDF containing different facts on each page. Ask for one fact, open the citation, and verify that it reaches the expected page. Ask a follow-up and refresh the chat to verify persistence.
 

@@ -59,9 +59,9 @@ export default function SourceCitation({ source, sessionId }) {
           },
         }}
       >
-        <Stack direction="row" alignItems="flex-start" gap={1} sx={{ p: 2 }}>
+        <Stack direction="row" sx={{ p: 2, gap: 1, alignItems: 'flex-start' }}>
           <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography variant="body2" color="text.secondary">Cited page {page}</Typography>
+            <Typography variant="body2" color="textSecondary">Cited page {page}</Typography>
             <Typography variant="subtitle1" sx={{ overflowWrap: 'anywhere', lineHeight: 1.35 }}>
               {filename}
             </Typography>
@@ -77,7 +77,7 @@ export default function SourceCitation({ source, sessionId }) {
         </Stack>
         {compact ? (
           <Stack spacing={1.5} sx={{ px: 2, pb: 2 }}>
-            <Typography variant="body2" color="text.secondary" role="status">
+            <Typography variant="body2" color="textSecondary" role="status">
               {url ? 'Inline preview unavailable.' : 'The PDF link is unavailable for this citation.'}
             </Typography>
             {url && (

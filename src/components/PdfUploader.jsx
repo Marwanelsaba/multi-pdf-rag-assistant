@@ -5,96 +5,48 @@ import {
   Typography,
 } from '@mui/material';
 import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined';
-import { uploadPdf } from '../services/api';
 import { tokens } from '../theme/theme';
+import { isPdf } from '../utils/files';
 
-export default function PdfUploader({
-  sessionId,
-  onUploadComplete,
-}) {
+export default function PdfUploader({ upload, onFiles, fillHeight = false }) {
   const inputRef = useRef(null);
 
   const [dragging, setDragging] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
+  const uploading = starting || Boolean(upload?.filename);
+
+  let title = 'Drop PDFs here';
+  let detail = 'or click to browse · multiple files supported';
+  if (upload?.filename) {
+    title = upload.total > 1 ? `Indexing PDF ${upload.position} of ${upload.total}…` : 'Indexing your PDF…';
+    detail = upload.filename;
+  } else if (starting) {
+    title = 'Starting a new chat…';
+    detail = 'This can take a moment while other PDFs are being indexed';
+  }
 
   const handleFiles = async (fileList) => {
+    const files = Array.from(fileList || []);
+
     if (uploading) {
       return;
     }
 
-    if (sessionId == null || String(sessionId).trim() === '') {
-      setSuccessMessage('');
-      setError('Open or create a chat session before uploading PDFs.');
-      return;
-    }
-
-    const allFiles = Array.from(fileList || []);
-
-    const pdfFiles = allFiles.filter(
-      (file) =>
-        file.type === 'application/pdf' ||
-        file.name.toLowerCase().endsWith('.pdf')
-    );
-
-    if (!pdfFiles.length) {
-      setSuccessMessage('');
+    if (!files.some(isPdf)) {
       setError('Only PDF files are supported.');
       return;
     }
 
-    setUploading(true);
     setError('');
-    setSuccessMessage('');
-
-    const successfulUploads = [];
-    const failedUploads = [];
+    setStarting(true);
 
     try {
-      for (const file of pdfFiles) {
-        try {
-          const result = await uploadPdf(sessionId, file);
-
-          successfulUploads.push({
-            file,
-            result,
-          });
-        } catch (uploadError) {
-          failedUploads.push({
-            file,
-            message:
-              uploadError.message ||
-              'The upload failed.',
-          });
-        }
-      }
-
-      const indexed = successfulUploads.filter(({ result }) => !result.duplicate);
-      const duplicates = successfulUploads.length - indexed.length;
-      const successes = [];
-      if (indexed.length === 1) {
-        successes.push(`${indexed[0].file.name} was uploaded and indexed successfully.`);
-      } else if (indexed.length > 1) {
-        successes.push(`${indexed.length} PDFs were uploaded and indexed successfully.`);
-      }
-      if (duplicates) {
-        successes.push(duplicates === 1 ? 'One PDF was already in this session.' : `${duplicates} PDFs were already in this session.`);
-      }
-      setSuccessMessage(successes.join(' '));
-
-      const problems = failedUploads.map(({ file, message }) => `${file.name} — ${message}`);
-      const skipped = allFiles.length - pdfFiles.length;
-      if (skipped) problems.push(`Skipped ${skipped} non-PDF ${skipped === 1 ? 'file' : 'files'}.`);
-      setError(problems.join(' '));
-
-      if (successfulUploads.length > 0) {
-        onUploadComplete?.(
-          successfulUploads.map(({ result }) => result)
-        );
-      }
+      await onFiles(files);
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to start the upload. Please try again.');
     } finally {
-      setUploading(false);
+      setStarting(false);
     }
   };
 
@@ -126,11 +78,10 @@ export default function PdfUploader({
   };
 
   return (
-    <Box>
+    <Box sx={fillHeight ? { flex: 1, display: 'flex', flexDirection: 'column' } : undefined}>
       <Box
         role="button"
         tabIndex={uploading ? -1 : 0}
-        aria-label="Upload PDF files"
         aria-busy={uploading}
         onClick={() => {
           if (!uploading) {
@@ -146,9 +97,10 @@ export default function PdfUploader({
             xs: 4,
             md: 5,
           },
+          ...(fillHeight && { flex: 1, display: 'grid', alignContent: 'center' }),
           textAlign: 'center',
           cursor: uploading ? 'progress' : 'pointer',
-          borderRadius: 4,
+          borderRadius: fillHeight ? 1 : 4,
           border: `1.5px dashed ${
             dragging ? tokens.accent : tokens.borderStrong
           }`,
@@ -201,22 +153,19 @@ export default function PdfUploader({
           <CloudUploadOutlinedIcon />
         </Box>
 
-        <Typography variant="h6">
-          {uploading
-            ? 'Indexing your documents…'
-            : 'Drop PDFs here'}
+        <Typography variant="h6" component="p">
+          {title}
         </Typography>
 
         <Typography
           variant="body2"
-          color="text.secondary"
+          color="textSecondary"
           sx={{
             mt: 0.5,
+            overflowWrap: 'anywhere',
           }}
         >
-          {uploading
-            ? 'Extracting, chunking and embedding'
-            : 'or click to browse · multiple files supported'}
+          {detail}
         </Typography>
 
         {uploading && (
@@ -233,10 +182,10 @@ export default function PdfUploader({
         )}
       </Box>
 
-      {successMessage && (
+      {!error && upload?.success && (
         <Typography
           variant="caption"
-          color="success.main"
+          color="success"
           role="status"
           sx={{
             display: 'block',
@@ -245,23 +194,23 @@ export default function PdfUploader({
             lineHeight: 1.5,
           }}
         >
-          {successMessage}
+          {upload.success}
         </Typography>
       )}
 
-      {error && (
+      {(error || upload?.error) && (
         <Typography
           variant="caption"
-          color="error.light"
           role="alert"
           sx={{
             display: 'block',
+            color: 'error.light',
             mt: 1,
             px: 1,
             lineHeight: 1.5,
           }}
         >
-          {error}
+          {error || upload.error}
         </Typography>
       )}
     </Box>

@@ -3,7 +3,6 @@ import logging
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from pypdf.errors import PdfReadError
 from sqlalchemy.orm import Session
 
 from backend.auth import current_owner, session_for_owner
@@ -13,7 +12,7 @@ from backend.models.document import Document
 from backend.services.chunking_service import create_chunks
 from backend.services.pdf_service import extract_pages
 from backend.services.storage_service import existing_pdf, storage_lock, upload_path
-from backend.services.vectordb_service import get_collection, get_vectorstore
+from backend.services.vectordb_service import get_chunk_limits, get_collection, get_vectorstore
 
 router = APIRouter(prefix="/upload", tags=["Upload"])
 logger = logging.getLogger(__name__)
@@ -65,11 +64,12 @@ def upload_pdf(
             staging.write_bytes(content)
             try:
                 pages = extract_pages(staging)
-            except (PdfReadError, ValueError, TypeError, IndexError, KeyError, OSError) as exc:
+            except Exception as exc:
+                logger.warning("Could not read uploaded PDF", exc_info=True)
                 raise HTTPException(400, "The PDF is damaged or password-protected.") from exc
-            chunks = create_chunks(pages)
-            if not chunks:
+            if not any(page["text"].strip() for page in pages):
                 raise HTTPException(422, "No readable text was found. Run OCR on scanned PDFs before uploading.")
+            chunks = create_chunks(pages, **get_chunk_limits())
 
             document.page_count = len(pages)
             document.chunk_count = len(chunks)

@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+// Keep katex on the version range of rehype-katex. Class names differ between releases.
 import 'katex/dist/katex.min.css';
 import { EQUATION_UNAVAILABLE, normalizeAnswerMarkup } from '../utils/answerMarkup';
 

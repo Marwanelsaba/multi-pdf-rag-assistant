@@ -9,12 +9,16 @@ import {
 } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
 import Sidebar from '../components/Sidebar';
+import useModelStatus from '../hooks/useModelStatus';
+import useUploads from '../hooks/useUploads';
 import { tokens } from '../theme/theme';
 
 export default function AppLayout() {
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
   const [mobileOpen, setMobileOpen] = useState(false);
+  const model = useModelStatus();
+  const uploads = useUploads();
 
   return (
     <Box
@@ -38,7 +42,7 @@ export default function AppLayout() {
             backgroundColor: tokens.sidebar,
           }}
         >
-          <Sidebar />
+          <Sidebar model={model} />
         </Box>
       ) : (
         <Drawer
@@ -47,7 +51,7 @@ export default function AppLayout() {
           ModalProps={{ keepMounted: true }}
           slotProps={{ paper: { sx: { width: tokens.sidebarWidth } } }}
         >
-          <Sidebar onNavigate={() => setMobileOpen(false)} />
+          <Sidebar model={model} onNavigate={() => setMobileOpen(false)} />
         </Drawer>
       )}
 
@@ -87,7 +91,7 @@ export default function AppLayout() {
             overflowY: 'auto',
           }}
         >
-          <Outlet />
+          <Outlet context={{ model, ...uploads }} />
         </Box>
       </Box>
     </Box>
