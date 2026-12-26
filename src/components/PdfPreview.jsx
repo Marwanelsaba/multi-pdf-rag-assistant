@@ -28,6 +28,7 @@ const controlButton = {
 
 const controlValue = {
   display: 'block',
+  color: 'text.primary',
   px: 0.75,
   textAlign: 'center',
   whiteSpace: 'nowrap',

@@ -8,15 +8,18 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import AutoStoriesIcon from '@mui/icons-material/AutoStories';
+import SpaceDashboardOutlinedIcon from '@mui/icons-material/SpaceDashboardOutlined';
 import {
+  Link,
   useLocation,
   useNavigate,
 } from 'react-router-dom';
+import ModelStatus from './ModelStatus';
+import NavItem from './NavItem';
 import SessionList from './SessionList';
 import {
   APP_NAME,
   APP_TAGLINE,
-  MODEL_LABEL,
 } from '../constants';
 import {
   createSession,
@@ -25,7 +28,7 @@ import {
 } from '../services/api';
 import { tokens } from '../theme/theme';
 
-export default function Sidebar({ onNavigate }) {
+export default function Sidebar({ model, onNavigate }) {
   const account = useAccount();
   const navigate = useNavigate();
   const location = useLocation();
@@ -62,10 +65,20 @@ export default function Sidebar({ onNavigate }) {
       }
     }
 
+    const refreshSessions = () => {
+      getSessions().then((sessionData) => {
+        if (!cancelled) {
+          setSessions(sessionData);
+        }
+      }, () => {});
+    };
+
     loadSessions();
+    window.addEventListener('workspace-changed', refreshSessions);
 
     return () => {
       cancelled = true;
+      window.removeEventListener('workspace-changed', refreshSessions);
     };
   }, []);
 
@@ -168,11 +181,6 @@ export default function Sidebar({ onNavigate }) {
     }
   };
 
-  const handleHomeNavigation = () => {
-    navigate('/');
-    onNavigate?.();
-  };
-
   return (
     <Box
       sx={{
@@ -186,13 +194,16 @@ export default function Sidebar({ onNavigate }) {
     >
       {/* Brand */}
       <Box
+        component={Link}
+        to="/"
+        onClick={onNavigate}
         sx={{
           display: 'flex',
           alignItems: 'center',
           gap: 1.5,
-          cursor: 'pointer',
+          color: 'inherit',
+          textDecoration: 'none',
         }}
-        onClick={handleHomeNavigation}
       >
         <Box
           sx={{
@@ -224,7 +235,7 @@ export default function Sidebar({ onNavigate }) {
 
           <Typography
             variant="caption"
-            color="text.secondary"
+            color="textSecondary"
           >
             {APP_TAGLINE}
           </Typography>
@@ -250,6 +261,15 @@ export default function Sidebar({ onNavigate }) {
         {creatingSession ? 'Creating...' : 'New chat'}
       </Button>
 
+      <NavItem
+        to="/"
+        end
+        icon={<SpaceDashboardOutlinedIcon />}
+        label="Dashboard"
+        onClick={onNavigate}
+        sx={{ flexGrow: 0 }}
+      />
+
       {/* Sessions */}
       <Box
         sx={{
@@ -261,7 +281,7 @@ export default function Sidebar({ onNavigate }) {
       >
         <Typography
           variant="overline"
-          color="text.secondary"
+          color="textSecondary"
           sx={{
             px: 1,
             mb: 1,
@@ -273,9 +293,9 @@ export default function Sidebar({ onNavigate }) {
         {error && (
           <Typography
             variant="caption"
-            color="error.light"
             sx={{
               display: 'block',
+              color: 'error.light',
               px: 1,
               mb: 1.5,
               lineHeight: 1.5,
@@ -314,40 +334,7 @@ export default function Sidebar({ onNavigate }) {
       </Box>
 
       {/* Footer */}
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 1,
-          px: 1.5,
-          py: 1,
-          borderRadius: 2,
-          border: `1px solid ${tokens.border}`,
-          backgroundColor: tokens.surface,
-        }}
-      >
-        <Box
-          sx={{
-            width: 7,
-            height: 7,
-            flexShrink: 0,
-            borderRadius: '50%',
-            backgroundColor: tokens.accent,
-            boxShadow: tokens.glow,
-          }}
-        />
-
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          sx={{
-            fontFamily:
-              '"JetBrains Mono Variable", monospace',
-          }}
-        >
-          {MODEL_LABEL}
-        </Typography>
-      </Box>
+      <ModelStatus model={model} />
       {account && (
         <Button
           size="small"

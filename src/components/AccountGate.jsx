@@ -57,7 +57,7 @@ export default function AccountGate({ children }) {
   }
 
   return (
-    <Box sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', p: 2 }}>
+    <Box component="main" sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', p: 2 }}>
       <Paper sx={{ width: '100%', maxWidth: 420, p: 4 }}>
         <Stack spacing={2} component="form" onSubmit={submit}>
           <Typography variant="h5" component="h1">Multi-PDF RAG Assistant</Typography>

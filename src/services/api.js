@@ -53,6 +53,11 @@ function extractItem(data, key) {
   return data;
 }
 
+// The sidebar, the dashboard and an open chat reload their lists when a chat or a PDF is added or removed.
+function announceChange() {
+  window.dispatchEvent(new Event('workspace-changed'));
+}
+
 export async function getSessions() {
   const data = await request('/sessions');
   return extractList(data, 'sessions');
@@ -67,6 +72,7 @@ export async function createSession(name = 'New Chat') {
     method: 'POST',
   });
 
+  announceChange();
   return extractItem(data, 'session');
 }
 
@@ -75,12 +81,15 @@ export async function deleteSession(sessionId) {
     throw new Error('A valid session is required.');
   }
 
-  return request(
+  const data = await request(
     `/sessions/${encodeURIComponent(sessionId)}`,
     {
       method: 'DELETE',
     }
   );
+
+  announceChange();
+  return data;
 }
 
 export async function renameSession(sessionId, name) {
@@ -114,6 +123,11 @@ export async function getDocuments(sessionId) {
   return extractList(data, 'documents');
 }
 
+export function getDocumentUrl(document) {
+  const query = new URLSearchParams({ session_id: String(document.session_id) });
+  return `${API_BASE_URL}/documents/${document.id}/file?${query}`;
+}
+
 export async function deleteDocument(documentId) {
   return request(`/documents/${documentId}`, {
     method: 'DELETE',
@@ -136,11 +150,15 @@ export async function uploadPdf(sessionId, file) {
   const formData = new FormData();
   formData.append('file', file);
 
-  return request(`/upload?${query.toString()}`, {
+  const data = await request(`/upload?${query.toString()}`, {
     method: 'POST',
     body: formData,
   });
+
+  announceChange();
+  return data;
 }
+
 export async function getChatMessages(sessionId) {
   if (sessionId == null || String(sessionId).trim() === '') {
     throw new Error('A valid session is required to load chat history.');
@@ -160,6 +178,9 @@ export function sendMessage(question, sessionId, signal) {
     signal,
   });
 }
+
+export const getDashboard = () => request('/dashboard');
+export const getModelStatus = () => request('/status');
 
 export const getAuthStatus = () => request('/auth/status', { cache: 'no-store' });
 export const signOut = () => request('/auth/logout', { method: 'POST' });

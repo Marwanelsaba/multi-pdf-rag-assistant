@@ -1,69 +1,28 @@
 import { Box, Paper, Typography } from '@mui/material';
 import { tokens } from '../theme/theme';
 
-export default function StatCard({ icon, label, value }) {
+export default function StatCard({ icon, label, value, detail, share }) {
   return (
-    <Paper
-      sx={{
-        p: 2.25,
-        minHeight: 92,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 2,
-        backgroundColor: tokens.surface,
-        transition:
-          'border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease',
-
-        '&:hover': {
-          borderColor: tokens.accentBorder,
-          boxShadow: tokens.glow,
-          transform: 'translateY(-1px)',
-        },
-      }}
-    >
-      <Box
-        sx={{
-          width: 42,
-          height: 42,
-          flexShrink: 0,
-          display: 'grid',
-          placeItems: 'center',
-          borderRadius: '12px',
-          color: tokens.accent,
-          backgroundColor: tokens.accentSoft,
-          border: `1px solid ${tokens.accentBorder}`,
-
-          '& svg': {
-            fontSize: 22,
-          },
-        }}
-      >
+    <Paper sx={{ p: { xs: 1.75, sm: 2.25 }, minWidth: 0, boxShadow: 'none' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: tokens.textSecondary, '& svg': { fontSize: 18 } }}>
         {icon}
+        <Typography variant="body2" component="span" sx={{ lineHeight: 1.4 }}>{label}</Typography>
       </Box>
 
-      <Box sx={{ minWidth: 0 }}>
-        <Typography
-          variant="h5"
-          sx={{
-            lineHeight: 1.1,
-            color: 'text.primary',
-          }}
-        >
-          {value}
-        </Typography>
+      <Typography component="p" sx={{ mt: 1, fontSize: 28, fontWeight: 650, lineHeight: 1.2, letterSpacing: '-0.02em' }}>
+        {value}
+      </Typography>
 
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          sx={{
-            display: 'block',
-            mt: 0.5,
-            lineHeight: 1.35,
-          }}
+      {share != null && (
+        <Box
+          aria-hidden="true"
+          sx={{ mt: 1, height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: tokens.chartTrack }}
         >
-          {label}
-        </Typography>
-      </Box>
+          <Box sx={{ width: `${share * 100}%`, height: '100%', borderRadius: 3, backgroundColor: tokens.chartAccent }} />
+        </Box>
+      )}
+
+      <Typography variant="caption" sx={{ display: 'block', mt: 0.75, lineHeight: 1.45 }}>{detail}</Typography>
     </Paper>
   );
 }

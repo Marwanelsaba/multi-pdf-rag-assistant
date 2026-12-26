@@ -11,7 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import ChatIcon from '@mui/icons-material/Chat';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import PdfUploader from '../components/PdfUploader';
 import DocumentList from '../components/DocumentList';
 import SourceCitation from '../components/SourceCitation';
@@ -76,7 +76,10 @@ function isDefaultSessionName(name) {
 
 function createSessionTitle(question) {
   const cleanedQuestion = String(question || '')
-    .replace(/[^\w\s-]/g, ' ')
+    .replace(/['’]s(?![\p{L}\p{N}])/giu, '')
+    .replace(/['’]/g, '')
+    // Keep letters from every script, so questions in any language can name the chat.
+    .replace(/[^\p{L}\p{M}\p{N}_\s-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -106,7 +109,8 @@ function createSessionTitle(question) {
     })
     .join(' ');
 
-  return title || 'New Chat';
+  // Languages without spaces yield one long word; the API accepts up to 100 characters.
+  return Array.from(title).slice(0, 80).join('').trim() || 'New Chat';
 }
 
 function MessageBubble({
@@ -228,13 +232,13 @@ function EmptyChatState() {
           <ChatIcon />
         </Box>
 
-        <Typography variant="h6">
+        <Typography variant="h6" component="h3">
           Start a conversation
         </Typography>
 
         <Typography
           variant="body2"
-          color="text.secondary"
+          color="textSecondary"
           sx={{
             mt: 1,
             maxWidth: 420,
@@ -265,7 +269,7 @@ function AnswerPending() {
       }}
     >
       <CircularProgress size={14} aria-hidden="true" />
-      <Typography variant="body2" color="text.secondary">Preparing answer…</Typography>
+      <Typography variant="body2" color="textSecondary">Preparing answer…</Typography>
     </Paper>
   );
 }
@@ -280,14 +284,24 @@ export default function Chat() {
 
 function SessionChat({ sessionId }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { uploads, startUpload, clearUpload } = useOutletContext();
   const requestRef = useRef(null);
   const scrollEnd = useRef(null);
+  const documentsPanel = useRef(null);
+  const openedDuringUpload = useRef(Boolean(uploads[sessionId]?.filename));
 
   useEffect(() => () => requestRef.current?.abort(), []);
+  useEffect(() => () => clearUpload(sessionId), [clearUpload, sessionId]);
+
+  useEffect(() => {
+    // On small screens the documents are below the conversation, where the progress would go unnoticed.
+    if (openedDuringUpload.current) documentsPanel.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
 
   const [sessionName, setSessionName] = useState('');
   const [messages, setMessages] = useState([]);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(location.state?.question ?? '');
   const [loadingMessages, setLoadingMessages] = useState(true);
   const [sendingMessage, setSendingMessage] = useState(false);
   const [historyError, setHistoryError] = useState('');
@@ -298,6 +312,13 @@ function SessionChat({ sessionId }) {
   const [documentsError, setDocumentsError] = useState('');
 
   const isAssistantTyping = sendingMessage;
+  // An answer would miss the PDFs that are still being indexed.
+  const isIndexing = Boolean(uploads[sessionId]?.filename);
+
+  useEffect(() => {
+    // The dashboard can pass a question to ask again. Forget it, or reloading would bring it back.
+    if (location.state) navigate(location.pathname, { replace: true });
+  }, [location, navigate]);
 
   useEffect(() => {
     if (messages.length || sendingMessage) scrollEnd.current?.scrollIntoView({ block: 'nearest' });
@@ -374,11 +395,10 @@ function SessionChat({ sessionId }) {
   }, [sessionId]);
 
   useEffect(() => {
-    let cancelled = false;
+    let latest = 0;
 
     async function loadSessionDocuments() {
-      setLoadingDocuments(true);
-      setDocumentsError('');
+      const current = ++latest;
 
       try {
         const allDocuments = await getDocuments();
@@ -390,57 +410,35 @@ function SessionChat({ sessionId }) {
               Number(sessionId)
           );
 
-        if (!cancelled) {
+        if (current === latest) {
           setSessionDocuments(
             currentSessionDocuments
           );
+          setDocumentsError('');
         }
       } catch (requestError) {
-        if (!cancelled) {
-          setSessionDocuments([]);
+        if (current === latest) {
           setDocumentsError(
             requestError.message ||
               'Unable to load documents for this session.'
           );
         }
       } finally {
-        if (!cancelled) {
+        if (current === latest) {
           setLoadingDocuments(false);
         }
       }
     }
 
     loadSessionDocuments();
+    // Each PDF appears as soon as it is indexed, also when the upload was started on the dashboard.
+    window.addEventListener('workspace-changed', loadSessionDocuments);
 
     return () => {
-      cancelled = true;
+      latest = -1;
+      window.removeEventListener('workspace-changed', loadSessionDocuments);
     };
   }, [sessionId]);
-
-  const handleUploadComplete = async () => {
-    setLoadingDocuments(true);
-    setDocumentsError('');
-
-    try {
-      const allDocuments = await getDocuments();
-
-      const currentSessionDocuments =
-        allDocuments.filter(
-          (document) =>
-            Number(document.session_id) ===
-            Number(sessionId)
-        );
-
-      setSessionDocuments(currentSessionDocuments);
-    } catch (requestError) {
-      setDocumentsError(
-        requestError.message ||
-          'The upload succeeded, but the document list could not be refreshed.'
-      );
-    } finally {
-      setLoadingDocuments(false);
-    }
-  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -451,6 +449,7 @@ function SessionChat({ sessionId }) {
       !question ||
       sendingMessage ||
       loadingMessages ||
+      isIndexing ||
       requestRef.current
     ) {
       return;
@@ -589,7 +588,7 @@ function SessionChat({ sessionId }) {
       >
         <Typography
           variant="overline"
-          color="primary.main"
+          color="primary"
         >
           Chat workspace
         </Typography>
@@ -606,7 +605,7 @@ function SessionChat({ sessionId }) {
 
         <Typography
           variant="body2"
-          color="text.secondary"
+          color="textSecondary"
           sx={{
             mt: 0.75,
           }}
@@ -664,6 +663,7 @@ function SessionChat({ sessionId }) {
             <Box>
               <Typography
                 variant="subtitle1"
+                component="h2"
                 sx={{
                   fontWeight: 600,
                 }}
@@ -673,7 +673,7 @@ function SessionChat({ sessionId }) {
 
               <Typography
                 variant="caption"
-                color="text.secondary"
+                color="textSecondary"
               >
                 {messages.length === 0
                   ? 'No messages yet'
@@ -722,7 +722,7 @@ function SessionChat({ sessionId }) {
 
                   <Typography
                     variant="body2"
-                    color="text.secondary"
+                    color="textSecondary"
                     sx={{
                       mt: 2,
                     }}
@@ -848,7 +848,8 @@ function SessionChat({ sessionId }) {
                 disabled={
                   !draft.trim() ||
                   sendingMessage ||
-                  loadingMessages
+                  loadingMessages ||
+                  isIndexing
                 }
                 sx={{
                   minWidth: {
@@ -882,23 +883,27 @@ function SessionChat({ sessionId }) {
 
             <Typography
               variant="caption"
-              color="text.secondary"
+              color="textSecondary"
+              role="status"
               sx={{
                 display: {
-                  xs: 'none',
+                  xs: isIndexing ? 'block' : 'none',
                   sm: 'block',
                 },
                 mt: 1,
                 px: 0.5,
               }}
             >
-              Press Enter to send · Shift + Enter for a new line
+              {isIndexing
+                ? 'You can send your question as soon as your PDFs are indexed.'
+                : 'Press Enter to send · Shift + Enter for a new line'}
             </Typography>
           </Box>
         </Paper>
 
         {/* Session documents */}
         <Paper
+          ref={documentsPanel}
           component="aside"
           aria-label="Session documents"
           sx={{
@@ -921,7 +926,7 @@ function SessionChat({ sessionId }) {
               gap: 2,
             }}
           >
-            <Typography variant="h6">
+            <Typography variant="h6" component="h2">
               Session documents
             </Typography>
 
@@ -941,7 +946,7 @@ function SessionChat({ sessionId }) {
 
           <Typography
             variant="body2"
-            color="text.secondary"
+            color="textSecondary"
             sx={{
               mt: 0.5,
               mb: 2,
@@ -951,8 +956,8 @@ function SessionChat({ sessionId }) {
           </Typography>
 
           <PdfUploader
-            sessionId={sessionId}
-            onUploadComplete={handleUploadComplete}
+            upload={uploads[sessionId]}
+            onFiles={(files) => { startUpload(sessionId, files); }}
           />
 
           <Box
@@ -964,6 +969,7 @@ function SessionChat({ sessionId }) {
           >
             <Typography
               variant="subtitle2"
+              component="h3"
               sx={{
                 mb: 1.5,
                 fontWeight: 600,
@@ -994,11 +1000,7 @@ function SessionChat({ sessionId }) {
                 <CircularProgress size={24} />
               </Box>
             ) : (
-              <DocumentList
-                documents={sessionDocuments}
-                showDeleteAction={false}
-                singleColumn
-              />
+              <DocumentList documents={sessionDocuments} />
             )}
           </Box>
         </Paper>

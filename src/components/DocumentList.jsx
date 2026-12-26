@@ -1,27 +1,14 @@
 import {
   Box,
-  CircularProgress,
-  IconButton,
   Paper,
   Tooltip,
   Typography,
 } from '@mui/material';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
-import DeleteIcon from '@mui/icons-material/Delete';
-import { formatDate } from '../utils/format';
+import { formatCount, formatDate } from '../utils/format';
 import { tokens } from '../theme/theme';
 
-function formatCount(value, singular, plural) {
-  return `${value} ${value === 1 ? singular : plural}`;
-}
-
-export default function DocumentList({
-  documents = [],
-  onDelete,
-  deletingDocumentId = null,
-  showDeleteAction = true,
-  singleColumn = false,
-}) {
+export default function DocumentList({ documents = [] }) {
   if (!documents.length) {
     return (
       <Paper
@@ -34,7 +21,7 @@ export default function DocumentList({
       >
         <Typography
           variant="body2"
-          color="text.secondary"
+          color="textSecondary"
         >
           No documents uploaded to this session yet.
         </Typography>
@@ -47,31 +34,15 @@ export default function DocumentList({
       sx={{
         display: 'grid',
         gap: 1.5,
-        gridTemplateColumns: singleColumn
-          ? 'minmax(0, 1fr)'
-          : {
-              xs: '1fr',
-              lg: 'repeat(2, minmax(0, 1fr))',
-            },
+        gridTemplateColumns: 'minmax(0, 1fr)',
       }}
     >
       {documents.map((document) => {
-        const deleting =
-          deletingDocumentId === document.id;
-
         const metadata = [
           document.page_count != null &&
-            formatCount(
-              document.page_count,
-              'page',
-              'pages'
-            ),
+            formatCount(document.page_count, 'page'),
           document.chunk_count != null &&
-            formatCount(
-              document.chunk_count,
-              'chunk',
-              'chunks'
-            ),
+            formatCount(document.chunk_count, 'chunk'),
           document.upload_date &&
             formatDate(document.upload_date),
         ]
@@ -88,16 +59,13 @@ export default function DocumentList({
               alignItems: 'center',
               gap: 1.5,
               backgroundColor: tokens.surface,
-              opacity: deleting ? 0.7 : 1,
               transition:
-                'border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease, opacity 0.2s ease',
+                'border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease',
 
               '&:hover': {
                 borderColor: tokens.borderStrong,
                 backgroundColor: tokens.surfaceRaised,
-                transform: deleting
-                  ? 'none'
-                  : 'translateY(-1px)',
+                transform: 'translateY(-1px)',
               },
             }}
           >
@@ -147,7 +115,7 @@ export default function DocumentList({
               {metadata && (
                 <Typography
                   variant="caption"
-                  color="text.secondary"
+                  color="textSecondary"
                   sx={{
                     display: 'block',
                     mt: 0.35,
@@ -162,46 +130,6 @@ export default function DocumentList({
                 </Typography>
               )}
             </Box>
-
-            {showDeleteAction && (
-              <Tooltip
-                title={
-                  deleting
-                    ? 'Removing document'
-                    : 'Remove document'
-                }
-              >
-                <span>
-                  <IconButton
-                    size="small"
-                    disabled={deleting}
-                    onClick={() =>
-                      onDelete?.(document.id)
-                    }
-                    aria-label={`Delete ${document.filename}`}
-                    sx={{
-                      flexShrink: 0,
-                      color: 'text.secondary',
-
-                      '&:hover': {
-                        color: 'error.light',
-                        backgroundColor:
-                          'rgba(244, 67, 54, 0.08)',
-                      },
-                    }}
-                  >
-                    {deleting ? (
-                      <CircularProgress
-                        size={18}
-                        color="inherit"
-                      />
-                    ) : (
-                      <DeleteIcon fontSize="small" />
-                    )}
-                  </IconButton>
-                </span>
-              </Tooltip>
-            )}
           </Paper>
         );
       })}

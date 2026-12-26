@@ -1,314 +1,235 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Box,
-  CircularProgress,
-  Paper,
+  Button,
+  Skeleton,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from '@mui/material';
+import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
-import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
+import HelpOutlineOutlinedIcon from '@mui/icons-material/HelpOutlineOutlined';
+import { useNavigate, useOutletContext } from 'react-router-dom';
+import ActivityChart from '../components/dashboard/ActivityChart';
+import CitedDocuments from '../components/dashboard/CitedDocuments';
+import DocumentsTable from '../components/dashboard/DocumentsTable';
+import GettingStarted from '../components/dashboard/GettingStarted';
+import ModelAlert from '../components/dashboard/ModelAlert';
+import Panel from '../components/dashboard/Panel';
+import RecentChats from '../components/dashboard/RecentChats';
+import UnansweredQuestions from '../components/dashboard/UnansweredQuestions';
+import PdfUploader from '../components/PdfUploader';
 import StatCard from '../components/StatCard';
-import DocumentList from '../components/DocumentList';
-import {
-  deleteDocument,
-  getDocuments,
-  getSessions,
-} from '../services/api';
-import { tokens } from '../theme/theme';
+import { createSession, deleteDocument, getDashboard } from '../services/api';
+import { defaultRange, groupQuestions, RANGES, rankCitedDocuments } from '../utils/activity';
+import { formatCount, formatRecent } from '../utils/format';
 
-function SectionHeading({ title, count }) {
+const TWO_PANELS = {
+  display: 'grid',
+  gap: 2,
+  gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 3fr) minmax(0, 2fr)' },
+};
+
+function Statistics({ totals, questions, documents }) {
+  const chatsWithDocuments = new Set(documents.map((document) => document.session_id)).size;
+  // Rounding must not turn "almost all" into 100%.
+  const share = totals.answered < totals.questions
+    ? Math.min(totals.answered / totals.questions, 0.99)
+    : 1;
+  const hasQuestions = totals.questions > 0;
+
   return (
     <Box
+      component="section"
+      aria-label="Workspace statistics"
       sx={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 1,
         mb: 2,
+        display: 'grid',
+        gap: 2,
+        gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' },
       }}
     >
-      <Typography variant="h6">{title}</Typography>
+      <StatCard
+        icon={<DescriptionOutlinedIcon />}
+        label="Documents"
+        value={totals.documents.toLocaleString()}
+        detail={`${formatCount(totals.pages, 'page')} · ${formatCount(totals.passages, 'chunk')}`}
+      />
+      <StatCard
+        icon={<ForumOutlinedIcon />}
+        label="Chats"
+        value={totals.chats.toLocaleString()}
+        detail={`${chatsWithDocuments.toLocaleString()} with documents`}
+      />
+      <StatCard
+        icon={<HelpOutlineOutlinedIcon />}
+        label="Questions"
+        value={totals.questions.toLocaleString()}
+        detail={questions.length ? `Last asked: ${formatRecent(questions.at(-1).asked_at)}` : 'None recently'}
+      />
+      <StatCard
+        icon={<CheckCircleOutlinedIcon />}
+        label="Answered from your PDFs"
+        value={hasQuestions ? share.toLocaleString(undefined, { style: 'percent' }) : '–'}
+        share={hasQuestions ? share : null}
+        detail={hasQuestions
+          ? `${totals.answered.toLocaleString()} of ${formatCount(totals.questions, 'question')}`
+          : 'No questions yet'}
+      />
+    </Box>
+  );
+}
 
-      {count != null && (
-        <Box
-          component="span"
-          sx={{
-            minWidth: 24,
-            height: 24,
-            px: 0.75,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            borderRadius: '999px',
-            color: 'text.secondary',
-            backgroundColor: 'rgba(255, 255, 255, 0.05)',
-            border: '1px solid',
-            borderColor: 'divider',
-            fontSize: 12,
-            fontWeight: 600,
-            lineHeight: 1,
-          }}
+function Activity({ questions, documents }) {
+  const [rangeId, setRangeId] = useState(() => defaultRange(questions).id);
+  const range = RANGES.find(({ id }) => id === rangeId);
+  const columns = groupQuestions(questions, range);
+
+  return (
+    <Box component="section" aria-label="Activity" sx={{ my: 4 }}>
+      <Box sx={{ mb: 2, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 2, rowGap: 1 }}>
+        <Typography variant="h6" component="h2">Activity</Typography>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          value={rangeId}
+          onChange={(_event, id) => id && setRangeId(id)}
+          aria-label="Time range"
         >
-          {count}
-        </Box>
-      )}
+          {RANGES.map(({ id, label }) => (
+            <ToggleButton key={id} value={id} sx={{ px: 1.5, py: 0.5, textTransform: 'none' }}>{label}</ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      </Box>
+
+      <Box sx={TWO_PANELS}>
+        <ActivityChart columns={columns} range={range} />
+        <CitedDocuments documents={rankCitedDocuments(columns, documents)} />
+      </Box>
+    </Box>
+  );
+}
+
+function LoadingPlaceholder() {
+  return (
+    <Box role="status" aria-label="Loading dashboard" sx={{ display: 'grid', gap: 2 }}>
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' } }}>
+        {['documents', 'chats', 'questions', 'answered'].map((key) => <Skeleton key={key} variant="rounded" height={124} />)}
+      </Box>
+      <Box sx={TWO_PANELS}>
+        <Skeleton variant="rounded" height={300} />
+        <Skeleton variant="rounded" height={300} />
+      </Box>
     </Box>
   );
 }
 
 export default function Dashboard() {
-  const [documents, setDocuments] = useState([]);
-  const [sessions, setSessions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [deletingDocumentId, setDeletingDocumentId] = useState(null);
+  const navigate = useNavigate();
+  const { model, startUpload } = useOutletContext();
+  const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const request = useRef(0);
+  const isOpen = useRef(true);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadDashboardData() {
-      setLoading(true);
-      setError('');
-
-      try {
-        const [documentData, sessionData] = await Promise.all([
-          getDocuments(),
-          getSessions(),
-        ]);
-
-        if (!cancelled) {
-          setDocuments(documentData);
-          setSessions(sessionData);
-        }
-      } catch (requestError) {
-        if (!cancelled) {
-          setError(
-            requestError.message ||
-              'Unable to load dashboard data. Please try again.'
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadDashboardData();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handleDelete = async (documentId) => {
-    setDeletingDocumentId(documentId);
-    setError('');
+  const load = useCallback(async () => {
+    const current = ++request.current;
 
     try {
-      await deleteDocument(documentId);
-
-      setDocuments((previousDocuments) =>
-        previousDocuments.filter(
-          (document) => document.id !== documentId
-        )
-      );
+      const dashboard = await getDashboard();
+      if (current === request.current) {
+        setData(dashboard);
+        setError('');
+      }
     } catch (requestError) {
-      setError(
-        requestError.message ||
-          'Unable to delete the document. Please try again.'
-      );
-    } finally {
-      setDeletingDocumentId(null);
+      if (current === request.current) {
+        setError(requestError.message || 'Unable to load dashboard data. Please try again.');
+      }
     }
+  }, []);
+
+  useEffect(() => {
+    isOpen.current = true;
+    load();
+    window.addEventListener('workspace-changed', load);
+
+    return () => {
+      isOpen.current = false;
+      window.removeEventListener('workspace-changed', load);
+    };
+  }, [load]);
+
+  const handleDelete = async (documentId) => {
+    await deleteDocument(documentId);
+    await load();
   };
 
-  const totalPages = documents.reduce(
-    (sum, document) => sum + (document.page_count || 0),
-    0
-  );
+  const handleFiles = async (files) => {
+    const session = await createSession('New chat');
+    startUpload(session.id, files);
+    // The chat shows the progress, and a question can be written in the meantime.
+    if (isOpen.current) navigate(`/chat/${session.id}`);
+  };
+
+  const uploader = <PdfUploader onFiles={handleFiles} fillHeight />;
+  const isNew = data && !data.totals.documents && !data.totals.questions;
 
   return (
-    <Box
-      sx={{
-        width: '100%',
-        minWidth: 0,
-        px: {
-          xs: 2.5,
-          sm: 4,
-          lg: 5,
-        },
-        py: {
-          xs: 3.5,
-          md: 5,
-        },
-      }}
-    >
-      {/* Welcome */}
-      <Box
-        component="section"
-        sx={{
-          mb: {
-            xs: 4,
-            md: 4.5,
-          },
-        }}
-      >
-        <Typography variant="overline" color="primary.main">
-          Workspace
+    <Box sx={{ maxWidth: 1360, mx: 'auto', px: { xs: 2, sm: 4, lg: 5 }, py: { xs: 3, md: 4.5 } }}>
+      <Box component="header" sx={{ mb: 3 }}>
+        <Typography variant="overline" color="primary">Workspace</Typography>
+        <Typography variant="h4" component="h1" sx={{ mt: 0.5 }}>
+          {isNew ? 'Ask your documents anything' : 'Dashboard'}
         </Typography>
-
-        <Typography
-          variant="h4"
-          component="h1"
-          sx={{
-            mt: 0.75,
-            maxWidth: 720,
-          }}
-        >
-          Ask your documents anything
-        </Typography>
-
-        <Typography
-          color="text.secondary"
-          sx={{
-            mt: 1.25,
-            maxWidth: 600,
-            lineHeight: 1.7,
-          }}
-        >
-          Create or open a chat session, upload PDFs, and ask questions
-          grounded in your documents with file and page citations.
+        <Typography color="textSecondary" sx={{ mt: 1, maxWidth: 600, lineHeight: 1.7 }}>
+          {isNew
+            ? 'Get answers from your own PDFs, with a link to the page behind each one.'
+            : 'Your chats and PDFs, and how well they answer your questions.'}
         </Typography>
       </Box>
+
+      <ModelAlert model={model} />
 
       {error && (
         <Alert
           severity="error"
-          sx={{
-            mb: 3,
-          }}
+          action={<Button color="inherit" size="small" onClick={load} sx={{ whiteSpace: 'nowrap' }}>Try again</Button>}
+          sx={{ mb: 3 }}
         >
           {error}
         </Alert>
       )}
 
-      {/* Statistics */}
-      <Box
-        component="section"
-        aria-label="Workspace statistics"
-        sx={{
-          display: 'grid',
-          gap: 2,
-          mb: 4.5,
-          gridTemplateColumns: {
-            xs: '1fr',
-            sm: 'repeat(3, minmax(0, 1fr))',
-          },
-        }}
-      >
-        <StatCard
-          icon={<DescriptionOutlinedIcon />}
-          label="Indexed documents"
-          value={loading ? '—' : documents.length}
-        />
+      {!data && !error && <LoadingPlaceholder />}
 
-        <StatCard
-          icon={<LayersOutlinedIcon />}
-          label="Total pages"
-          value={loading ? '—' : totalPages}
-        />
+      {isNew && <GettingStarted>{uploader}</GettingStarted>}
 
-        <StatCard
-          icon={<ForumOutlinedIcon />}
-          label="Chat sessions"
-          value={loading ? '—' : sessions.length}
-        />
-      </Box>
+      {data && !isNew && (
+        <>
+          <Statistics totals={data.totals} questions={data.questions} documents={data.documents} />
 
-      {/* Session guidance */}
-      <Paper
-        component="section"
-        sx={{
-          mb: 4.5,
-          px: {
-            xs: 2,
-            sm: 2.5,
-          },
-          py: 2.25,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 2,
-          backgroundColor: tokens.surface,
-          borderColor: tokens.border,
-          boxShadow: 'none',
-        }}
-      >
-        <Box
-          sx={{
-            width: 42,
-            height: 42,
-            flexShrink: 0,
-            display: 'grid',
-            placeItems: 'center',
-            borderRadius: '12px',
-            color: tokens.accent,
-            backgroundColor: tokens.accentSoft,
-            border: `1px solid ${tokens.accentBorder}`,
-          }}
-        >
-          <ForumOutlinedIcon fontSize="small" />
-        </Box>
-
-        <Box sx={{ minWidth: 0 }}>
-          <Typography
-            variant="subtitle1"
-            sx={{
-              fontWeight: 600,
-            }}
-          >
-            Upload documents inside a chat session
-          </Typography>
-
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            sx={{
-              mt: 0.25,
-            }}
-          >
-            Create a new chat or open an existing session from the sidebar,
-            then upload the PDFs you want to use in that conversation.
-          </Typography>
-        </Box>
-      </Paper>
-
-      {/* Documents */}
-      <Box component="section">
-        <SectionHeading
-          title="Indexed documents"
-          count={loading ? null : documents.length}
-        />
-
-        {loading ? (
-          <Box
-            sx={{
-              minHeight: 160,
-              display: 'grid',
-              placeItems: 'center',
-            }}
-          >
-            <CircularProgress size={30} />
+          <Box sx={TWO_PANELS}>
+            <RecentChats chats={data.recent_chats} />
+            <Panel
+              title="Start a new chat"
+              description="Add PDFs and ask about them right away."
+              sx={{ display: 'flex', flexDirection: 'column' }}
+            >
+              {uploader}
+            </Panel>
           </Box>
-        ) : (
-          <DocumentList
-            documents={documents}
-            onDelete={handleDelete}
-            deletingDocumentId={deletingDocumentId}
-          />
-        )}
-      </Box>
+
+          <Activity questions={data.questions} documents={data.documents} />
+
+          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+            {data.unanswered.length > 0 && <UnansweredQuestions questions={data.unanswered} />}
+            <DocumentsTable documents={data.documents} onDelete={handleDelete} />
+          </Box>
+        </>
+      )}
     </Box>
   );
 }

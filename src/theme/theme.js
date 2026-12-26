@@ -11,6 +11,10 @@ export const tokens = {
   accent: '#2dd4a4',
   accentSoft: 'rgba(45,212,164,0.10)',
   accentBorder: 'rgba(45,212,164,0.30)',
+  // Chart fills: the accent one step darker, and a gray that stays distinct for color-blind readers.
+  chartAccent: '#1fb890',
+  chartMuted: '#5f6b73',
+  chartTrack: 'rgba(45,212,164,0.16)',
   glow: '0 0 28px rgba(45,212,164,0.18)',
   textPrimary: '#edf2f4',
   textSecondary: '#a2adb5',
@@ -164,14 +168,6 @@ const theme = createTheme({
       },
     },
 
-    MuiTypography: {
-      styleOverrides: {
-        root: {
-          color: 'inherit',
-        },
-      },
-    },
-
     MuiPaper: {
       defaultProps: {
         elevation: 0,
@@ -310,6 +306,44 @@ const theme = createTheme({
 
           '&.Mui-focused': {
             color: tokens.accent,
+          },
+        },
+      },
+    },
+
+    MuiSkeleton: {
+      styleOverrides: {
+        root: {
+          backgroundColor: tokens.surfaceRaised,
+        },
+      },
+    },
+
+    MuiTableCell: {
+      styleOverrides: {
+        root: {
+          borderColor: tokens.border,
+        },
+
+        head: {
+          color: tokens.textSecondary,
+        },
+
+        stickyHeader: {
+          backgroundColor: tokens.surface,
+        },
+      },
+    },
+
+    MuiToggleButton: {
+      styleOverrides: {
+        root: {
+          color: tokens.textSecondary,
+          borderColor: tokens.border,
+
+          '&.Mui-selected, &.Mui-selected:hover': {
+            color: tokens.textPrimary,
+            backgroundColor: tokens.accentSoft,
           },
         },
       },
