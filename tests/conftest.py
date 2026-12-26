@@ -1,10 +1,14 @@
 import hashlib
 import re
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
 from langchain_core.embeddings import Embeddings
 from sqlalchemy import URL, create_engine
+
+# The tests use the embeddings below. Blocking this optional import saves loading PyTorch.
+sys.modules["sentence_transformers"] = None
 
 from backend import auth, database
 from backend.routers import upload

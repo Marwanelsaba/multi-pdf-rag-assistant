@@ -1,11 +1,10 @@
-from functools import lru_cache
-
 from langchain_ollama import ChatOllama
 
 from backend.config import OLLAMA_MODEL, OLLAMA_URL
+from backend.utils.shared import shared
 
 
-@lru_cache(maxsize=1)
+@shared
 def get_llm():
     return ChatOllama(
         model=OLLAMA_MODEL,

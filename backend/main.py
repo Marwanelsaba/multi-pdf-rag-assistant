@@ -2,7 +2,7 @@ import mimetypes
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -10,6 +10,7 @@ from backend.auth import router as auth_router
 from backend.config import DIST_DIR
 from backend.database import SessionLocal, init_db
 from backend.routers import chat, documents, sessions, upload
+from backend.services.embedding_service import preload_libraries
 from backend.services.storage_service import retry_artifact_cleanup
 
 
@@ -18,6 +19,7 @@ async def lifespan(app):
     init_db()
     with SessionLocal() as db:
         retry_artifact_cleanup(db)
+    preload_libraries()
     yield
 
 

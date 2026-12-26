@@ -1,10 +1,9 @@
-from functools import lru_cache
-
 from backend.config import RERANK_MODEL
 from backend.services.vectordb_service import get_vectorstore
+from backend.utils.shared import shared
 
 
-@lru_cache(maxsize=1)
+@shared
 def get_reranker():
     from sentence_transformers import CrossEncoder
 

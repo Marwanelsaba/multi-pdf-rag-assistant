@@ -2,7 +2,7 @@ fastapi==0.141.1
 uvicorn==0.54.0
 SQLAlchemy==2.1.1
 python-multipart==0.0.32
-pypdf==6.19.0
+pypdf[crypto]==6.19.0
 langchain-text-splitters==1.1.2
 langchain-chroma==1.1.0
 langchain-huggingface==1.2.2

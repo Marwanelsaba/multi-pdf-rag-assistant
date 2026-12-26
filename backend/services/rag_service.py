@@ -1,7 +1,7 @@
 import json
 import re
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from backend.services.citation_service import create_citations
 from backend.services.llm_service import get_llm
@@ -18,7 +18,21 @@ CONTEXT_WORD = re.compile(
 )
 
 NO_ANSWER = "I could not find the answer in the provided documents."
-SOURCE_REFERENCE = re.compile(r"[ \t]*\[source:\s*(\d{1,3})\]", re.IGNORECASE)
+CITATION_REMINDER = (
+    "End every paragraph and list item that uses a passage with its marker, for example [source:1]. "
+    "Answers without markers are rejected."
+)
+CITATION_REQUEST = (
+    "Which of the provided passages support that answer? Reply only with their markers, for example "
+    "[source:1] [source:3]. If no passage supports it, reply NONE."
+)
+# Models also write [source:1, source:2], [Sources: 1-3], (source 2), or \[source:1\].
+SOURCE_REFERENCE = re.compile(
+    r"[ \t]*\\?[\[(]\s*sources?\s*:?\s*"
+    r"(\d{1,3}(?:\s*(?:,|;|&|-|–|and)\s*(?:sources?\s*:?\s*)?\d{1,3})*)\s*\\?[\])]",
+    re.IGNORECASE,
+)
+REFERENCE_NUMBERS = re.compile(r"(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?")
 LEGACY_REFERENCE = re.compile(r"(?:[ \t]+|(?<![\w\\]))\[(\d{1,3})\](?![\w(])")
 PROTECTED_MARKUP = re.compile(
     r"^[ \t]{0,3}(?P<fence>`{3,}|~{3,})[^\n]*\n"
@@ -32,23 +46,41 @@ PROTECTED_MARKUP = re.compile(
 
 
 def extract_references(answer):
-    """Separate citations from display text without touching equations or code."""
-    parts = []
+    """Separate citations from display text without touching code or the indices in equations."""
+    segments = []
     end = 0
     for token in PROTECTED_MARKUP.finditer(answer):
-        parts.extend((answer[end:token.start()], token.group()))
+        kind = "code" if token["fence"] or token["inline_code"] else "math"
+        segments += [("prose", answer[end:token.start()]), (kind, token.group())]
         end = token.end()
-    parts.append(answer[end:])
+    segments.append(("prose", answer[end:]))
 
-    marker = SOURCE_REFERENCE if any(SOURCE_REFERENCE.search(text) for text in parts[::2]) else LEGACY_REFERENCE
+    has_markers = any(kind != "code" and SOURCE_REFERENCE.search(text) for kind, text in segments)
     references = []
 
     def remove_reference(match):
-        references.append(int(match.group(1)))
+        for first, last in REFERENCE_NUMBERS.findall(match.group(1)):
+            references.extend(range(int(first), int(last or first) + 1))
         return ""
 
-    parts[::2] = [marker.sub(remove_reference, text) for text in parts[::2]]
+    parts = []
+    for kind, text in segments:
+        if kind == "prose":
+            text = (SOURCE_REFERENCE if has_markers else LEGACY_REFERENCE).sub(remove_reference, text)
+        elif kind == "math":
+            # A bare number in an equation is an index, but an explicit source marker never is.
+            text, removed = SOURCE_REFERENCE.subn(remove_reference, text)
+            if removed and not re.search(r"\w", text):
+                parts[-1] = parts[-1].rstrip(" \t")
+                continue
+        parts.append(text)
     return "".join(parts).strip(), list(dict.fromkeys(references))
+
+
+def request_references(prompt, answer):
+    """Ask which passages support an uncited answer, because small models often forget the markers."""
+    response = get_llm().invoke([*prompt, AIMessage(content=answer), HumanMessage(content=CITATION_REQUEST)])
+    return extract_references(response.text)[1]
 
 
 def is_named_formula_question(question):
@@ -98,9 +130,10 @@ def answer_question(question, session_id, document_uids, chat_history):
             "for standalone equations. Keep regular prose outside math delimiters. "
             f"If you cannot answer from the passages, output exactly: {NO_ANSWER}"
         )),
-        HumanMessage(content=json.dumps(
-            {"question": question, "resolved_question": retrieval_query, "passages": passages}, ensure_ascii=False
-        )),
+        HumanMessage(content=json.dumps({
+            "question": question, "resolved_question": retrieval_query, "passages": passages,
+            "reminder": CITATION_REMINDER,
+        }, ensure_ascii=False)),
     ]
     parts = []
     for response in get_llm().stream(prompt):
@@ -116,6 +149,8 @@ def answer_question(question, session_id, document_uids, chat_history):
 
     answer = "".join(parts).strip()
     clean_answer, references = extract_references(answer)
+    if clean_answer and not references and NO_ANSWER.rstrip(".") not in clean_answer:
+        references = request_references(prompt, clean_answer)
     if (
         not clean_answer or clean_answer == NO_ANSWER or not references
         or any(index < 1 or index > len(chunks) for index in references)
